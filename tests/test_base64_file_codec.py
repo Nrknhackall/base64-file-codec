@@ -2,6 +2,8 @@ import base64
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+import base64_file_codec
 from base64_file_codec import convert_file, decode, encode
 
 class CodecTests(unittest.TestCase):
@@ -14,6 +16,24 @@ class CodecTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"valid Base64"): decode(b"abc!")
     def test_invalid_padding_rejected(self):
         with self.assertRaises(ValueError): decode(b"a===")
+    def test_maximum_binary_payload_round_trips_through_file_codec(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.multiple(
+            base64_file_codec, MAX_BYTES=3, MAX_ENCODED_BYTES=4, MAX_DECODE_INPUT_BYTES=6
+        ):
+            source=Path(tmp)/"binary"; encoded=Path(tmp)/"encoded"; decoded=Path(tmp)/"decoded"
+            source.write_bytes(b"abc")
+            convert_file(source,encoded,"encode")
+            self.assertEqual(encoded.read_bytes(),base64.b64encode(b"abc"))
+            convert_file(encoded,decoded,"decode")
+            self.assertEqual(decoded.read_bytes(),b"abc")
+    def test_decoded_payload_limit_is_enforced(self):
+        with patch.multiple(base64_file_codec, MAX_BYTES=3, MAX_ENCODED_BYTES=4, MAX_DECODE_INPUT_BYTES=8):
+            with self.assertRaisesRegex(ValueError,"64 MiB limit"):
+                decode(base64.b64encode(b"abcd"))
+    def test_encoded_input_raw_size_is_bounded(self):
+        with patch.multiple(base64_file_codec, MAX_BYTES=3, MAX_ENCODED_BYTES=4, MAX_DECODE_INPUT_BYTES=6):
+            with self.assertRaisesRegex(ValueError,"128 MiB limit"):
+                decode(b" "*7)
     def test_source_unchanged(self):
         with tempfile.TemporaryDirectory() as tmp:
             src=Path(tmp)/"bin"; dest=Path(tmp)/"b64"; original=b"\x00\x01\xff"; src.write_bytes(original); convert_file(src,dest,"encode"); self.assertEqual(src.read_bytes(),original); self.assertEqual(dest.read_bytes(),base64.b64encode(original))
