@@ -16,6 +16,17 @@ class CodecTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"valid Base64"): decode(b"abc!")
     def test_invalid_padding_rejected(self):
         with self.assertRaises(ValueError): decode(b"a===")
+    def test_nonzero_base64_pad_bits_rejected(self):
+        for value in (b"Zh==",b"Zm9="):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError,"canonical Base64"):
+                decode(value)
+    def test_file_decode_rejects_noncanonical_input_without_replacing_destination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src=Path(tmp)/"input.b64"; dest=Path(tmp)/"output.bin"
+            src.write_bytes(b"Zh=="); dest.write_bytes(b"keep")
+            with self.assertRaisesRegex(ValueError,"canonical Base64"):
+                convert_file(src,dest,"decode")
+            self.assertEqual(dest.read_bytes(),b"keep")
     def test_maximum_binary_payload_round_trips_through_file_codec(self):
         with tempfile.TemporaryDirectory() as tmp, patch.multiple(
             base64_file_codec, MAX_BYTES=3, MAX_ENCODED_BYTES=4, MAX_DECODE_INPUT_BYTES=6
