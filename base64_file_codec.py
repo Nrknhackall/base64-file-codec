@@ -20,6 +20,7 @@ def decode(data:bytes)->bytes:
     if len(compact)>MAX_ENCODED_BYTES: raise ValueError("decoded payload exceeds 64 MiB limit")
     try: result=base64.b64decode(compact,validate=True)
     except (binascii.Error,ValueError) as exc: raise ValueError("input is not valid Base64") from exc
+    if base64.b64encode(result)!=compact: raise ValueError("input is not canonical Base64")
     if len(result)>MAX_BYTES: raise ValueError("decoded payload exceeds 64 MiB limit")
     return result
 
